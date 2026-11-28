@@ -52,6 +52,7 @@ const DB_CONFIG = {
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,
   charset: 'utf8mb4_unicode_ci',
+  ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
 };
 
 const JWT_SECRET = process.env.JWT_SECRET;
