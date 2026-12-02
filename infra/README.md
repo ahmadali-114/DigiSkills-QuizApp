@@ -33,3 +33,11 @@ The first module creates the development platform resource group, a virtual
 network (`10.20.0.0/16`), five dedicated subnets, and an AKS workload NSG.
 It deliberately does **not** create AKS, NAT Gateway, Application Gateway,
 MySQL, Key Vault, Front Door, or any public endpoint yet.
+
+## Explicit AKS outbound access
+
+The NAT module creates one Standard NAT Gateway and one static Standard public
+IP, associated only with the AKS system and workload subnets. It is required
+before private AKS node pools are created because implicit default outbound
+access is disabled. NAT Gateway is billable, so its Terraform plan must be
+reviewed before apply.

@@ -23,3 +23,8 @@ output "subnet_ids" {
     private_endpoints   = azurerm_subnet.private_endpoints.id
   }
 }
+
+output "nat_gateway_public_ip" {
+  description = "Static outbound public IP address used by AKS node subnets."
+  value       = azurerm_public_ip.nat_gateway.ip_address
+}

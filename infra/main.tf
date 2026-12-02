@@ -94,3 +94,39 @@ resource "azurerm_subnet_network_security_group_association" "aks_workload" {
   subnet_id                 = azurerm_subnet.aks_workload.id
   network_security_group_id = azurerm_network_security_group.aks_workload.id
 }
+
+# AKS nodes need explicit outbound access to pull images, receive updates, and
+# reach Azure control-plane dependencies. NAT Gateway replaces Azure's implicit
+# default outbound access and is attached only to AKS node subnets.
+resource "azurerm_public_ip" "nat_gateway" {
+  name                = "pip-${local.name_prefix}-nat"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  tags                = var.tags
+}
+
+resource "azurerm_nat_gateway" "platform" {
+  name                    = "nat-${local.name_prefix}-${var.location}"
+  location                = azurerm_resource_group.platform.location
+  resource_group_name     = azurerm_resource_group.platform.name
+  sku_name                = "Standard"
+  idle_timeout_in_minutes = 10
+  tags                    = var.tags
+}
+
+resource "azurerm_nat_gateway_public_ip_association" "platform" {
+  nat_gateway_id       = azurerm_nat_gateway.platform.id
+  public_ip_address_id = azurerm_public_ip.nat_gateway.id
+}
+
+resource "azurerm_subnet_nat_gateway_association" "aks_system" {
+  subnet_id      = azurerm_subnet.aks_system.id
+  nat_gateway_id = azurerm_nat_gateway.platform.id
+}
+
+resource "azurerm_subnet_nat_gateway_association" "aks_workload" {
+  subnet_id      = azurerm_subnet.aks_workload.id
+  nat_gateway_id = azurerm_nat_gateway.platform.id
+}
