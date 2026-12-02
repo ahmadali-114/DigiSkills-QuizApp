@@ -2,3 +2,24 @@ output "name_prefix" {
   description = "Naming prefix used by DigiQuiz Azure resources."
   value       = local.name_prefix
 }
+
+output "platform_resource_group_name" {
+  description = "Resource group for the DigiQuiz development platform."
+  value       = azurerm_resource_group.platform.name
+}
+
+output "virtual_network_id" {
+  description = "Resource ID of the DigiQuiz development virtual network."
+  value       = azurerm_virtual_network.platform.id
+}
+
+output "subnet_ids" {
+  description = "Subnet IDs consumed by later AKS, MySQL, and private-endpoint modules."
+  value = {
+    application_gateway = azurerm_subnet.application_gateway.id
+    aks_system          = azurerm_subnet.aks_system.id
+    aks_workload        = azurerm_subnet.aks_workload.id
+    mysql               = azurerm_subnet.mysql.id
+    private_endpoints   = azurerm_subnet.private_endpoints.id
+  }
+}

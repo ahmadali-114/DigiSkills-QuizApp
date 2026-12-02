@@ -2,5 +2,90 @@ locals {
   name_prefix = "${var.project_name}-${var.environment}"
 }
 
-# Azure resource modules are added incrementally. The next module creates the
-# platform resource group, virtual network, subnets, route tables, and NSGs.
+resource "azurerm_resource_group" "platform" {
+  name     = "rg-${local.name_prefix}-${var.location}"
+  location = var.location
+  tags     = var.tags
+}
+
+resource "azurerm_virtual_network" "platform" {
+  name                = "vnet-${local.name_prefix}-${var.location}"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  address_space       = [var.vnet_address_space]
+  tags                = var.tags
+}
+
+resource "azurerm_subnet" "application_gateway" {
+  name                 = "snet-appgw"
+  resource_group_name  = azurerm_resource_group.platform.name
+  virtual_network_name = azurerm_virtual_network.platform.name
+  address_prefixes     = [var.application_gateway_subnet_cidr]
+}
+
+resource "azurerm_subnet" "aks_system" {
+  name                 = "snet-aks-system"
+  resource_group_name  = azurerm_resource_group.platform.name
+  virtual_network_name = azurerm_virtual_network.platform.name
+  address_prefixes     = [var.aks_system_subnet_cidr]
+}
+
+resource "azurerm_subnet" "aks_workload" {
+  name                 = "snet-aks-workload"
+  resource_group_name  = azurerm_resource_group.platform.name
+  virtual_network_name = azurerm_virtual_network.platform.name
+  address_prefixes     = [var.aks_workload_subnet_cidr]
+}
+
+# This subnet is delegated to Azure Database for MySQL Flexible Server. The
+# database will have private VNet access and will never receive a public IP.
+resource "azurerm_subnet" "mysql" {
+  name                 = "snet-mysql"
+  resource_group_name  = azurerm_resource_group.platform.name
+  virtual_network_name = azurerm_virtual_network.platform.name
+  address_prefixes     = [var.mysql_subnet_cidr]
+
+  delegation {
+    name = "mysql-flexible-server"
+
+    service_delegation {
+      name = "Microsoft.DBforMySQL/flexibleServers"
+      actions = [
+        "Microsoft.Network/virtualNetworks/subnets/join/action",
+      ]
+    }
+  }
+}
+
+# Reserved for ACR, Key Vault, and other private endpoints in a later module.
+resource "azurerm_subnet" "private_endpoints" {
+  name                              = "snet-private-endpoints"
+  resource_group_name               = azurerm_resource_group.platform.name
+  virtual_network_name              = azurerm_virtual_network.platform.name
+  address_prefixes                  = [var.private_endpoints_subnet_cidr]
+  private_endpoint_network_policies = "Disabled"
+}
+
+resource "azurerm_network_security_group" "aks_workload" {
+  name                = "nsg-${local.name_prefix}-aks-workload"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = var.tags
+
+  security_rule {
+    name                       = "allow-appgw-http"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = var.application_gateway_subnet_cidr
+    destination_address_prefix = "*"
+  }
+}
+
+resource "azurerm_subnet_network_security_group_association" "aks_workload" {
+  subnet_id                 = azurerm_subnet.aks_workload.id
+  network_security_group_id = azurerm_network_security_group.aks_workload.id
+}

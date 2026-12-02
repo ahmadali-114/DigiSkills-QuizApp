@@ -26,3 +26,10 @@ terraform init \
 ```
 
 Run `terraform plan` before every apply. Do not run `terraform apply` until the plan has been reviewed and the cost-impacting resources are approved.
+
+## First platform module
+
+The first module creates the development platform resource group, a virtual
+network (`10.20.0.0/16`), five dedicated subnets, and an AKS workload NSG.
+It deliberately does **not** create AKS, NAT Gateway, Application Gateway,
+MySQL, Key Vault, Front Door, or any public endpoint yet.
