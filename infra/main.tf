@@ -17,33 +17,37 @@ resource "azurerm_virtual_network" "platform" {
 }
 
 resource "azurerm_subnet" "application_gateway" {
-  name                 = "snet-appgw"
-  resource_group_name  = azurerm_resource_group.platform.name
-  virtual_network_name = azurerm_virtual_network.platform.name
-  address_prefixes     = [var.application_gateway_subnet_cidr]
+  name                            = "snet-appgw"
+  resource_group_name             = azurerm_resource_group.platform.name
+  virtual_network_name            = azurerm_virtual_network.platform.name
+  address_prefixes                = [var.application_gateway_subnet_cidr]
+  default_outbound_access_enabled = false
 }
 
 resource "azurerm_subnet" "aks_system" {
-  name                 = "snet-aks-system"
-  resource_group_name  = azurerm_resource_group.platform.name
-  virtual_network_name = azurerm_virtual_network.platform.name
-  address_prefixes     = [var.aks_system_subnet_cidr]
+  name                            = "snet-aks-system"
+  resource_group_name             = azurerm_resource_group.platform.name
+  virtual_network_name            = azurerm_virtual_network.platform.name
+  address_prefixes                = [var.aks_system_subnet_cidr]
+  default_outbound_access_enabled = false
 }
 
 resource "azurerm_subnet" "aks_workload" {
-  name                 = "snet-aks-workload"
-  resource_group_name  = azurerm_resource_group.platform.name
-  virtual_network_name = azurerm_virtual_network.platform.name
-  address_prefixes     = [var.aks_workload_subnet_cidr]
+  name                            = "snet-aks-workload"
+  resource_group_name             = azurerm_resource_group.platform.name
+  virtual_network_name            = azurerm_virtual_network.platform.name
+  address_prefixes                = [var.aks_workload_subnet_cidr]
+  default_outbound_access_enabled = false
 }
 
 # This subnet is delegated to Azure Database for MySQL Flexible Server. The
 # database will have private VNet access and will never receive a public IP.
 resource "azurerm_subnet" "mysql" {
-  name                 = "snet-mysql"
-  resource_group_name  = azurerm_resource_group.platform.name
-  virtual_network_name = azurerm_virtual_network.platform.name
-  address_prefixes     = [var.mysql_subnet_cidr]
+  name                            = "snet-mysql"
+  resource_group_name             = azurerm_resource_group.platform.name
+  virtual_network_name            = azurerm_virtual_network.platform.name
+  address_prefixes                = [var.mysql_subnet_cidr]
+  default_outbound_access_enabled = false
 
   delegation {
     name = "mysql-flexible-server"
@@ -63,6 +67,7 @@ resource "azurerm_subnet" "private_endpoints" {
   resource_group_name               = azurerm_resource_group.platform.name
   virtual_network_name              = azurerm_virtual_network.platform.name
   address_prefixes                  = [var.private_endpoints_subnet_cidr]
+  default_outbound_access_enabled   = false
   private_endpoint_network_policies = "Disabled"
 }
 
