@@ -1,0 +1,28 @@
+# Azure infrastructure
+
+Terraform in this directory provisions the DigiQuiz Azure platform.
+
+## State backend
+
+State is stored in the Azure Storage account created during bootstrap:
+
+- Resource group: `rg-digiquiz-tfstate-eastus`
+- Storage account: `digiquiztfstate3931`
+- Blob container: `tfstate`
+- State key: `digiquiz-dev.tfstate`
+
+The backend uses Microsoft Entra ID authentication. It does not use or store storage account access keys.
+
+## Initialize from Azure Cloud Shell
+
+```bash
+cd infra
+terraform init \
+  -backend-config="resource_group_name=rg-digiquiz-tfstate-eastus" \
+  -backend-config="storage_account_name=digiquiztfstate3931" \
+  -backend-config="container_name=tfstate" \
+  -backend-config="key=digiquiz-dev.tfstate" \
+  -backend-config="use_azuread_auth=true"
+```
+
+Run `terraform plan` before every apply. Do not run `terraform apply` until the plan has been reviewed and the cost-impacting resources are approved.
