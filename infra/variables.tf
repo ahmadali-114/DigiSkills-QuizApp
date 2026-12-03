@@ -76,6 +76,24 @@ variable "mysql_version" {
   default     = "8.0.21"
 }
 
+variable "aks_system_node_vm_size" {
+  description = "VM size for the single non-HA AKS system node."
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "aks_workload_node_vm_size" {
+  description = "VM size for the single non-HA AKS workload node."
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "aks_kubernetes_version" {
+  description = "Optional AKS version. Null lets Azure select the supported default."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Tags applied to all supported Azure resources."
   type        = map(string)

@@ -11,6 +11,10 @@ State is stored in the Azure Storage account created during bootstrap:
 The application platform is configured for `southeastasia`. The state backend
 remains separate in East US so Terraform can safely track the platform during
 a regional migration.
+
+The AKS foundation is intentionally non-HA for this learning environment: one
+system node and one workload node. Both use the platform NAT Gateway for
+outbound traffic, and only the workload pool will host DigiQuiz containers.
 - Storage account: `digiquiztfstate3931`
 - Blob container: `tfstate`
 - State key: `digiquiz-dev.tfstate`

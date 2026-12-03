@@ -230,3 +230,102 @@ resource "azurerm_mysql_flexible_database" "digiquiz" {
   charset             = "utf8mb4"
   collation           = "utf8mb4_unicode_ci"
 }
+
+# A user-assigned identity gives AKS the permissions it needs before the
+# cluster exists. It is deliberately separate from future pod identities.
+resource "azurerm_user_assigned_identity" "aks_control_plane" {
+  name                = "id-${local.name_prefix}-aks-control-plane"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = var.tags
+}
+
+# AKS uses this identity to attach node NICs and load-balancer resources to our
+# bring-your-own VNet. Scope it to this VNet rather than the subscription.
+resource "azurerm_role_assignment" "aks_network_contributor" {
+  scope                            = azurerm_virtual_network.platform.id
+  role_definition_name             = "Network Contributor"
+  principal_id                     = azurerm_user_assigned_identity.aks_control_plane.principal_id
+  principal_type                   = "ServicePrincipal"
+  skip_service_principal_aad_check = true
+}
+
+# Development AKS cluster: one system node plus one workload node. This keeps
+# Kubernetes system components separate from DigiQuiz without claiming high
+# availability. Nodes use the existing user-assigned NAT Gateway for egress.
+resource "azurerm_kubernetes_cluster" "platform" {
+  name                = "aks-${local.name_prefix}-${local.location_slug}"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  dns_prefix          = "${local.name_prefix}-${local.location_slug}"
+  kubernetes_version  = var.aks_kubernetes_version
+  sku_tier            = "Free"
+
+  local_account_disabled            = false
+  oidc_issuer_enabled               = true
+  workload_identity_enabled         = true
+  role_based_access_control_enabled = true
+
+  default_node_pool {
+    name                         = "system"
+    vm_size                      = var.aks_system_node_vm_size
+    vnet_subnet_id               = azurerm_subnet.aks_system.id
+    node_count                   = 1
+    auto_scaling_enabled         = false
+    only_critical_addons_enabled = true
+    os_disk_size_gb              = 30
+    os_sku                       = "Ubuntu"
+    type                         = "VirtualMachineScaleSets"
+    zones                        = []
+    tags                         = var.tags
+  }
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.aks_control_plane.id]
+  }
+
+  network_profile {
+    network_plugin      = "azure"
+    network_plugin_mode = "overlay"
+    network_policy      = "azure"
+    outbound_type       = "userAssignedNATGateway"
+    load_balancer_sku   = "standard"
+    pod_cidr            = "10.244.0.0/16"
+    service_cidr        = "10.245.0.0/16"
+    dns_service_ip      = "10.245.0.10"
+  }
+
+  tags = var.tags
+
+  depends_on = [
+    azurerm_role_assignment.aks_network_contributor,
+    azurerm_subnet_nat_gateway_association.aks_system,
+    azurerm_subnet_nat_gateway_association.aks_workload,
+  ]
+}
+
+# Workloads run separately from the system add-ons. The next deployment phase
+# will target this pool using a Kubernetes node selector.
+resource "azurerm_kubernetes_cluster_node_pool" "workload" {
+  name                  = "workload"
+  kubernetes_cluster_id = azurerm_kubernetes_cluster.platform.id
+  vm_size               = var.aks_workload_node_vm_size
+  vnet_subnet_id        = azurerm_subnet.aks_workload.id
+  mode                  = "User"
+  node_count            = 1
+  auto_scaling_enabled  = false
+  os_disk_size_gb       = 30
+  os_sku                = "Ubuntu"
+  tags                  = var.tags
+}
+
+# The kubelet identity, not the control-plane identity, pulls DigiQuiz images
+# from ACR. This keeps registry access narrow and avoids an ACR admin password.
+resource "azurerm_role_assignment" "aks_acr_pull" {
+  scope                            = azurerm_container_registry.platform.id
+  role_definition_name             = "AcrPull"
+  principal_id                     = azurerm_kubernetes_cluster.platform.kubelet_identity[0].object_id
+  principal_type                   = "ServicePrincipal"
+  skip_service_principal_aad_check = true
+}
