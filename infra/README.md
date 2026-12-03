@@ -41,3 +41,16 @@ IP, associated only with the AKS system and workload subnets. It is required
 before private AKS node pools are created because implicit default outbound
 access is disabled. NAT Gateway is billable, so its Terraform plan must be
 reviewed before apply.
+
+## Container Registry and Key Vault
+
+The platform module creates a Basic Azure Container Registry (ACR) for the
+DigiQuiz `web` and `app` images, with the admin account disabled. It also
+creates an RBAC-enabled Key Vault. Key Vault starts with a seven-day soft-delete
+retention period and without purge protection because this is a learning/dev
+environment that must be removable after the exercise.
+
+Both services have public network access during the bootstrap stage so that
+Cloud Shell and the future GitHub-hosted CI runner can access them through
+Microsoft Entra ID and Azure RBAC. Their private endpoints and network lockdown
+are added after AKS and the CI identity exist.

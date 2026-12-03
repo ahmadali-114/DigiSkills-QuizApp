@@ -28,3 +28,13 @@ output "nat_gateway_public_ip" {
   description = "Static outbound public IP address used by AKS node subnets."
   value       = azurerm_public_ip.nat_gateway.ip_address
 }
+
+output "container_registry_login_server" {
+  description = "ACR login server used by CI/CD and AKS image pulls."
+  value       = azurerm_container_registry.platform.login_server
+}
+
+output "key_vault_uri" {
+  description = "Key Vault URI used by future secret-management components."
+  value       = azurerm_key_vault.platform.vault_uri
+}

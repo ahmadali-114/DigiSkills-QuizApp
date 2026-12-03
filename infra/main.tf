@@ -1,6 +1,10 @@
 locals {
   name_prefix = "${var.project_name}-${var.environment}"
+  # Resource names are deterministic and globally unique for this subscription.
+  subscription_suffix = substr(replace(data.azurerm_client_config.current.subscription_id, "-", ""), 0, 8)
 }
+
+data "azurerm_client_config" "current" {}
 
 resource "azurerm_resource_group" "platform" {
   name     = "rg-${local.name_prefix}-${var.location}"
@@ -129,4 +133,33 @@ resource "azurerm_subnet_nat_gateway_association" "aks_system" {
 resource "azurerm_subnet_nat_gateway_association" "aks_workload" {
   subnet_id      = azurerm_subnet.aks_workload.id
   nat_gateway_id = azurerm_nat_gateway.platform.id
+}
+
+# ACR stores immutable DigiQuiz web and app container images. The admin account
+# stays disabled: Azure identities receive pull/push access by RBAC instead.
+resource "azurerm_container_registry" "platform" {
+  name                          = "${var.project_name}${var.environment}${local.subscription_suffix}"
+  resource_group_name           = azurerm_resource_group.platform.name
+  location                      = azurerm_resource_group.platform.location
+  sku                           = "Basic"
+  admin_enabled                 = false
+  public_network_access_enabled = true
+  tags                          = var.tags
+}
+
+# Key Vault is the sole future location for application secrets. RBAC is used
+# instead of legacy access policies so AKS workload identities can be granted
+# precise permissions later.
+resource "azurerm_key_vault" "platform" {
+  name                       = "kv-${var.project_name}-${var.environment}-${local.subscription_suffix}"
+  location                   = azurerm_resource_group.platform.location
+  resource_group_name        = azurerm_resource_group.platform.name
+  tenant_id                  = data.azurerm_client_config.current.tenant_id
+  sku_name                   = "standard"
+  rbac_authorization_enabled = true
+  purge_protection_enabled   = false
+  soft_delete_retention_days = 7
+
+  public_network_access_enabled = true
+  tags                          = var.tags
 }
