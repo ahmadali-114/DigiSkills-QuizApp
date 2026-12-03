@@ -77,6 +77,28 @@ resource "azurerm_subnet" "private_endpoints" {
   private_endpoint_network_policies = "Disabled"
 }
 
+# Workload-profile Container Apps environments require their own delegated
+# subnet. A /23 keeps the environment scalable and allows it to use the
+# platform NAT Gateway for controlled outbound traffic.
+resource "azurerm_subnet" "container_apps" {
+  name                            = "snet-container-apps"
+  resource_group_name             = azurerm_resource_group.platform.name
+  virtual_network_name            = azurerm_virtual_network.platform.name
+  address_prefixes                = [var.container_apps_subnet_cidr]
+  default_outbound_access_enabled = false
+
+  delegation {
+    name = "container-apps-environment"
+
+    service_delegation {
+      name = "Microsoft.App/environments"
+      actions = [
+        "Microsoft.Network/virtualNetworks/subnets/join/action",
+      ]
+    }
+  }
+}
+
 resource "azurerm_network_security_group" "aks_workload" {
   name                = "nsg-${local.name_prefix}-aks-workload"
   location            = azurerm_resource_group.platform.location
@@ -134,6 +156,11 @@ resource "azurerm_subnet_nat_gateway_association" "aks_system" {
 
 resource "azurerm_subnet_nat_gateway_association" "aks_workload" {
   subnet_id      = azurerm_subnet.aks_workload.id
+  nat_gateway_id = azurerm_nat_gateway.platform.id
+}
+
+resource "azurerm_subnet_nat_gateway_association" "container_apps" {
+  subnet_id      = azurerm_subnet.container_apps.id
   nat_gateway_id = azurerm_nat_gateway.platform.id
 }
 
@@ -231,101 +258,77 @@ resource "azurerm_mysql_flexible_database" "digiquiz" {
   collation           = "utf8mb4_unicode_ci"
 }
 
-# A user-assigned identity gives AKS the permissions it needs before the
-# cluster exists. It is deliberately separate from future pod identities.
-resource "azurerm_user_assigned_identity" "aks_control_plane" {
-  name                = "id-${local.name_prefix}-aks-control-plane"
+# Container Apps sends logs to this workspace. The environment itself has no
+# running application yet, so this is only a low-volume observability base.
+resource "azurerm_log_analytics_workspace" "platform" {
+  name                = "log-${local.name_prefix}-${local.location_slug}"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  tags                = var.tags
+}
+
+# A workload-profile environment supports VNet access and the existing NAT
+# Gateway. The front-end will later expose external ingress; the API will use
+# internal ingress within this same environment.
+resource "azurerm_container_app_environment" "platform" {
+  name                           = "cae-${local.name_prefix}-${local.location_slug}"
+  location                       = azurerm_resource_group.platform.location
+  resource_group_name            = azurerm_resource_group.platform.name
+  log_analytics_workspace_id     = azurerm_log_analytics_workspace.platform.id
+  infrastructure_subnet_id       = azurerm_subnet.container_apps.id
+  internal_load_balancer_enabled = false
+  zone_redundancy_enabled        = false
+
+  workload_profile {
+    name                  = "Consumption"
+    workload_profile_type = "Consumption"
+  }
+
+  tags = var.tags
+
+  depends_on = [azurerm_subnet_nat_gateway_association.container_apps]
+}
+
+# Separate identities keep the web tier from reading Key Vault secrets. Both
+# identities pull their own immutable image from ACR without an admin password.
+resource "azurerm_user_assigned_identity" "container_app_web" {
+  name                = "id-${local.name_prefix}-web"
   location            = azurerm_resource_group.platform.location
   resource_group_name = azurerm_resource_group.platform.name
   tags                = var.tags
 }
 
-# AKS uses this identity to attach node NICs and load-balancer resources to our
-# bring-your-own VNet. Scope it to this VNet rather than the subscription.
-resource "azurerm_role_assignment" "aks_network_contributor" {
-  scope                            = azurerm_virtual_network.platform.id
-  role_definition_name             = "Network Contributor"
-  principal_id                     = azurerm_user_assigned_identity.aks_control_plane.principal_id
+resource "azurerm_user_assigned_identity" "container_app_api" {
+  name                = "id-${local.name_prefix}-api"
+  location            = azurerm_resource_group.platform.location
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = var.tags
+}
+
+resource "azurerm_role_assignment" "container_app_web_acr_pull" {
+  scope                            = azurerm_container_registry.platform.id
+  role_definition_name             = "AcrPull"
+  principal_id                     = azurerm_user_assigned_identity.container_app_web.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 }
 
-# Development AKS cluster: one system node plus one workload node. This keeps
-# Kubernetes system components separate from DigiQuiz without claiming high
-# availability. Nodes use the existing user-assigned NAT Gateway for egress.
-resource "azurerm_kubernetes_cluster" "platform" {
-  name                = "aks-${local.name_prefix}-${local.location_slug}"
-  location            = azurerm_resource_group.platform.location
-  resource_group_name = azurerm_resource_group.platform.name
-  dns_prefix          = "${local.name_prefix}-${local.location_slug}"
-  kubernetes_version  = var.aks_kubernetes_version
-  sku_tier            = "Free"
-
-  local_account_disabled            = false
-  oidc_issuer_enabled               = true
-  workload_identity_enabled         = true
-  role_based_access_control_enabled = true
-
-  default_node_pool {
-    name                         = "system"
-    vm_size                      = var.aks_system_node_vm_size
-    vnet_subnet_id               = azurerm_subnet.aks_system.id
-    node_count                   = 1
-    auto_scaling_enabled         = false
-    only_critical_addons_enabled = true
-    os_disk_size_gb              = 30
-    os_sku                       = "Ubuntu"
-    type                         = "VirtualMachineScaleSets"
-    zones                        = []
-    tags                         = var.tags
-  }
-
-  identity {
-    type         = "UserAssigned"
-    identity_ids = [azurerm_user_assigned_identity.aks_control_plane.id]
-  }
-
-  network_profile {
-    network_plugin      = "azure"
-    network_plugin_mode = "overlay"
-    network_policy      = "azure"
-    outbound_type       = "userAssignedNATGateway"
-    load_balancer_sku   = "standard"
-    pod_cidr            = "10.244.0.0/16"
-    service_cidr        = "10.245.0.0/16"
-    dns_service_ip      = "10.245.0.10"
-  }
-
-  tags = var.tags
-
-  depends_on = [
-    azurerm_role_assignment.aks_network_contributor,
-    azurerm_subnet_nat_gateway_association.aks_system,
-    azurerm_subnet_nat_gateway_association.aks_workload,
-  ]
-}
-
-# Workloads run separately from the system add-ons. The next deployment phase
-# will target this pool using a Kubernetes node selector.
-resource "azurerm_kubernetes_cluster_node_pool" "workload" {
-  name                  = "workload"
-  kubernetes_cluster_id = azurerm_kubernetes_cluster.platform.id
-  vm_size               = var.aks_workload_node_vm_size
-  vnet_subnet_id        = azurerm_subnet.aks_workload.id
-  mode                  = "User"
-  node_count            = 1
-  auto_scaling_enabled  = false
-  os_disk_size_gb       = 30
-  os_sku                = "Ubuntu"
-  tags                  = var.tags
-}
-
-# The kubelet identity, not the control-plane identity, pulls DigiQuiz images
-# from ACR. This keeps registry access narrow and avoids an ACR admin password.
-resource "azurerm_role_assignment" "aks_acr_pull" {
+resource "azurerm_role_assignment" "container_app_api_acr_pull" {
   scope                            = azurerm_container_registry.platform.id
   role_definition_name             = "AcrPull"
-  principal_id                     = azurerm_kubernetes_cluster.platform.kubelet_identity[0].object_id
+  principal_id                     = azurerm_user_assigned_identity.container_app_api.principal_id
+  principal_type                   = "ServicePrincipal"
+  skip_service_principal_aad_check = true
+}
+
+# Only the API identity can resolve the MySQL password and JWT secret. The web
+# identity is deliberately excluded because it never connects to the database.
+resource "azurerm_role_assignment" "container_app_api_key_vault_secrets_user" {
+  scope                            = azurerm_key_vault.platform.id
+  role_definition_name             = "Key Vault Secrets User"
+  principal_id                     = azurerm_user_assigned_identity.container_app_api.principal_id
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 }

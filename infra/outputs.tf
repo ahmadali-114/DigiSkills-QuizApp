@@ -14,13 +14,14 @@ output "virtual_network_id" {
 }
 
 output "subnet_ids" {
-  description = "Subnet IDs consumed by later AKS, MySQL, and private-endpoint modules."
+  description = "Subnet IDs consumed by Container Apps, MySQL, and private endpoints."
   value = {
     application_gateway = azurerm_subnet.application_gateway.id
     aks_system          = azurerm_subnet.aks_system.id
     aks_workload        = azurerm_subnet.aks_workload.id
     mysql               = azurerm_subnet.mysql.id
     private_endpoints   = azurerm_subnet.private_endpoints.id
+    container_apps      = azurerm_subnet.container_apps.id
   }
 }
 
@@ -44,17 +45,7 @@ output "mysql_server_fqdn" {
   value       = azurerm_mysql_flexible_server.platform.fqdn
 }
 
-output "aks_cluster_name" {
-  description = "AKS cluster name used by Azure CLI and kubectl."
-  value       = azurerm_kubernetes_cluster.platform.name
-}
-
-output "aks_cluster_id" {
-  description = "Resource ID of the DigiQuiz AKS cluster."
-  value       = azurerm_kubernetes_cluster.platform.id
-}
-
-output "aks_oidc_issuer_url" {
-  description = "OIDC issuer used by future Kubernetes workload identities."
-  value       = azurerm_kubernetes_cluster.platform.oidc_issuer_url
+output "container_apps_environment_id" {
+  description = "Container Apps environment where the DigiQuiz web and API apps will run."
+  value       = azurerm_container_app_environment.platform.id
 }

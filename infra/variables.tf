@@ -52,6 +52,12 @@ variable "private_endpoints_subnet_cidr" {
   default     = "10.20.9.0/24"
 }
 
+variable "container_apps_subnet_cidr" {
+  description = "Dedicated /23 subnet for the VNet-integrated Container Apps environment."
+  type        = string
+  default     = "10.20.10.0/23"
+}
+
 variable "mysql_admin_username" {
   description = "Administrator login for the private MySQL Flexible Server."
   type        = string
@@ -74,24 +80,6 @@ variable "mysql_version" {
   description = "MySQL Flexible Server engine version supported by the selected Azure region."
   type        = string
   default     = "8.0.21"
-}
-
-variable "aks_system_node_vm_size" {
-  description = "VM size for the single non-HA AKS system node."
-  type        = string
-  default     = "Standard_B2s"
-}
-
-variable "aks_workload_node_vm_size" {
-  description = "VM size for the single non-HA AKS workload node."
-  type        = string
-  default     = "Standard_B2s"
-}
-
-variable "aks_kubernetes_version" {
-  description = "Optional AKS version. Null lets Azure select the supported default."
-  type        = string
-  default     = null
 }
 
 variable "tags" {

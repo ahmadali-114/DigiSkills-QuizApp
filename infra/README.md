@@ -12,9 +12,9 @@ The application platform is configured for `southeastasia`. The state backend
 remains separate in East US so Terraform can safely track the platform during
 a regional migration.
 
-The AKS foundation is intentionally non-HA for this learning environment: one
-system node and one workload node. Both use the platform NAT Gateway for
-outbound traffic, and only the workload pool will host DigiQuiz containers.
+The compute layer uses a VNet-integrated Azure Container Apps environment. The
+web container will use external ingress, while the API container will use
+internal ingress and is the only app allowed to read the MySQL/JWT secrets.
 - Storage account: `digiquiztfstate3931`
 - Blob container: `tfstate`
 - State key: `digiquiz-dev.tfstate`
