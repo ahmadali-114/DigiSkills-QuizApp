@@ -1,6 +1,8 @@
 locals {
   name_prefix = "${var.project_name}-${var.environment}"
-  # Resource names are deterministic and globally unique for this subscription.
+  # Remove spaces because several Azure global resource names allow only letters
+  # and numbers. Including the region prevents name conflicts during migration.
+  location_slug       = lower(replace(var.location, " ", ""))
   subscription_suffix = substr(replace(data.azurerm_client_config.current.subscription_id, "-", ""), 0, 8)
 }
 
@@ -138,7 +140,7 @@ resource "azurerm_subnet_nat_gateway_association" "aks_workload" {
 # ACR stores immutable DigiQuiz web and app container images. The admin account
 # stays disabled: Azure identities receive pull/push access by RBAC instead.
 resource "azurerm_container_registry" "platform" {
-  name                          = "${var.project_name}${var.environment}${local.subscription_suffix}"
+  name                          = "${var.project_name}${var.environment}${local.location_slug}${local.subscription_suffix}"
   resource_group_name           = azurerm_resource_group.platform.name
   location                      = azurerm_resource_group.platform.location
   sku                           = "Basic"
@@ -151,7 +153,7 @@ resource "azurerm_container_registry" "platform" {
 # instead of legacy access policies so AKS workload identities can be granted
 # precise permissions later.
 resource "azurerm_key_vault" "platform" {
-  name                       = "kv-${var.project_name}-${var.environment}-${local.subscription_suffix}"
+  name                       = "kv-${var.project_name}-${var.environment}-${local.location_slug}-${local.subscription_suffix}"
   location                   = azurerm_resource_group.platform.location
   resource_group_name        = azurerm_resource_group.platform.name
   tenant_id                  = data.azurerm_client_config.current.tenant_id
@@ -195,7 +197,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "mysql" {
 # write-only so Terraform does not retain it in state; it is supplied at apply
 # time through TF_VAR_mysql_admin_password and then stored in Key Vault.
 resource "azurerm_mysql_flexible_server" "platform" {
-  name                              = "mysql-${local.name_prefix}-${local.subscription_suffix}"
+  name                              = "mysql-${local.name_prefix}-${local.location_slug}-${local.subscription_suffix}"
   resource_group_name               = azurerm_resource_group.platform.name
   location                          = azurerm_resource_group.platform.location
   administrator_login               = var.mysql_admin_username
