@@ -13,7 +13,7 @@ variable "environment" {
 variable "location" {
   description = "Azure region for DigiQuiz platform resources."
   type        = string
-  default     = "centralindia"
+  default     = "southeastasia"
 }
 
 variable "vnet_address_space" {

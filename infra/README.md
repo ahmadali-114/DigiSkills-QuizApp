@@ -8,9 +8,9 @@ State is stored in the Azure Storage account created during bootstrap:
 
 - Resource group: `rg-digiquiz-tfstate-eastus`
 
-The application platform itself is currently deployed to `centralindia`. The
-state backend remains separate in East US so Terraform can safely track the
-platform during a regional migration.
+The application platform is configured for `southeastasia`. The state backend
+remains separate in East US so Terraform can safely track the platform during
+a regional migration.
 - Storage account: `digiquiztfstate3931`
 - Blob container: `tfstate`
 - State key: `digiquiz-dev.tfstate`
