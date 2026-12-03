@@ -38,3 +38,8 @@ output "key_vault_uri" {
   description = "Key Vault URI used by future secret-management components."
   value       = azurerm_key_vault.platform.vault_uri
 }
+
+output "mysql_server_fqdn" {
+  description = "Private DNS name for the DigiQuiz MySQL Flexible Server."
+  value       = azurerm_mysql_flexible_server.platform.fqdn
+}

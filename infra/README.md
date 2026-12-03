@@ -54,3 +54,17 @@ Both services have public network access during the bootstrap stage so that
 Cloud Shell and the future GitHub-hosted CI runner can access them through
 Microsoft Entra ID and Azure RBAC. Their private endpoints and network lockdown
 are added after AKS and the CI identity exist.
+
+## Private MySQL
+
+The MySQL Flexible Server is deployed with VNet integration into the delegated
+`snet-mysql` subnet. Its public network access is disabled. A private DNS zone
+and VNet link ensure that workloads in the DigiQuiz VNet resolve the database
+name to its private address.
+
+The database password is supplied only at apply time through the sensitive
+`TF_VAR_mysql_admin_password` environment variable. Terraform uses the Azure
+provider's write-only password property, so the password isn't retained in
+Terraform state. After creation, store it manually in Key Vault with Azure CLI;
+do not put it in a `.tfvars` file, GitHub secret until CI is configured, or a
+shell command history.

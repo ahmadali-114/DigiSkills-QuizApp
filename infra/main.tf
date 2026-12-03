@@ -163,3 +163,65 @@ resource "azurerm_key_vault" "platform" {
   public_network_access_enabled = true
   tags                          = var.tags
 }
+
+# This assignment lets the bootstrap operator add the initial MySQL password and
+# JWT secret through Azure CLI without using Key Vault access policies.
+resource "azurerm_role_assignment" "bootstrap_key_vault_secrets" {
+  scope                            = azurerm_key_vault.platform.id
+  role_definition_name             = "Key Vault Secrets Officer"
+  principal_id                     = data.azurerm_client_config.current.object_id
+  principal_type                   = "User"
+  skip_service_principal_aad_check = true
+}
+
+# MySQL VNet integration requires a private DNS zone and a delegated subnet.
+# The database endpoint resolves only to a private IP from the DigiQuiz VNet.
+resource "azurerm_private_dns_zone" "mysql" {
+  name                = "${local.name_prefix}.mysql.database.azure.com"
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = var.tags
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "mysql" {
+  name                  = "${local.name_prefix}-mysql-vnet-link"
+  resource_group_name   = azurerm_resource_group.platform.name
+  private_dns_zone_name = azurerm_private_dns_zone.mysql.name
+  virtual_network_id    = azurerm_virtual_network.platform.id
+  registration_enabled  = false
+  tags                  = var.tags
+}
+
+# No high availability is enabled in this phase. The administrator password is
+# write-only so Terraform does not retain it in state; it is supplied at apply
+# time through TF_VAR_mysql_admin_password and then stored in Key Vault.
+resource "azurerm_mysql_flexible_server" "platform" {
+  name                              = "mysql-${local.name_prefix}-${local.subscription_suffix}"
+  resource_group_name               = azurerm_resource_group.platform.name
+  location                          = azurerm_resource_group.platform.location
+  administrator_login               = var.mysql_admin_username
+  administrator_password_wo         = var.mysql_admin_password
+  administrator_password_wo_version = 1
+  sku_name                          = var.mysql_sku_name
+  version                           = var.mysql_version
+  backup_retention_days             = 7
+  geo_redundant_backup_enabled      = false
+  delegated_subnet_id               = azurerm_subnet.mysql.id
+  private_dns_zone_id               = azurerm_private_dns_zone.mysql.id
+  public_network_access             = "Disabled"
+  tags                              = var.tags
+
+  storage {
+    size_gb           = 20
+    auto_grow_enabled = true
+  }
+
+  depends_on = [azurerm_private_dns_zone_virtual_network_link.mysql]
+}
+
+resource "azurerm_mysql_flexible_database" "digiquiz" {
+  name                = "digiquiz"
+  resource_group_name = azurerm_resource_group.platform.name
+  server_name         = azurerm_mysql_flexible_server.platform.name
+  charset             = "utf8mb4"
+  collation           = "utf8mb4_unicode_ci"
+}

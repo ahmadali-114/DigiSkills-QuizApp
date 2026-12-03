@@ -52,6 +52,30 @@ variable "private_endpoints_subnet_cidr" {
   default     = "10.20.9.0/24"
 }
 
+variable "mysql_admin_username" {
+  description = "Administrator login for the private MySQL Flexible Server."
+  type        = string
+  default     = "dqadmin"
+}
+
+variable "mysql_admin_password" {
+  description = "Write-only MySQL administrator password supplied at apply time, never committed."
+  type        = string
+  sensitive   = true
+}
+
+variable "mysql_sku_name" {
+  description = "Azure MySQL Flexible Server SKU for the development platform."
+  type        = string
+  default     = "B_Standard_B1ms"
+}
+
+variable "mysql_version" {
+  description = "MySQL Flexible Server engine version supported by the selected Azure region."
+  type        = string
+  default     = "8.0.21"
+}
+
 variable "tags" {
   description = "Tags applied to all supported Azure resources."
   type        = map(string)
