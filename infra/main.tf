@@ -153,7 +153,10 @@ resource "azurerm_container_registry" "platform" {
 # instead of legacy access policies so AKS workload identities can be granted
 # precise permissions later.
 resource "azurerm_key_vault" "platform" {
-  name                       = "kv-${var.project_name}-${var.environment}-${local.location_slug}-${local.subscription_suffix}"
+  # Key Vault names are globally unique but limited to 24 alphanumeric/dash
+  # characters. The compact region fragment avoids the soft-deleted East US
+  # name while remaining within that limit.
+  name                       = "kv${var.project_name}${var.environment}${substr(local.location_slug, 0, 3)}${local.subscription_suffix}"
   location                   = azurerm_resource_group.platform.location
   resource_group_name        = azurerm_resource_group.platform.name
   tenant_id                  = data.azurerm_client_config.current.tenant_id
