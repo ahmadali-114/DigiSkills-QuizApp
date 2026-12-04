@@ -15,6 +15,13 @@ a regional migration.
 The compute layer uses a VNet-integrated Azure Container Apps environment. The
 web container will use external ingress, while the API container will use
 internal ingress and is the only app allowed to read the MySQL/JWT secrets.
+
+## Image build pipeline
+
+`.github/workflows/build-and-push.yml` uses GitHub Actions OIDC to build the
+web and API Dockerfiles and publish immutable commit-SHA tags to ACR. The
+workflow identity has only `AcrPush` on this registry; it has no access to the
+database, Key Vault, or Container Apps environment.
 - Storage account: `digiquiztfstate3931`
 - Blob container: `tfstate`
 - State key: `digiquiz-dev.tfstate`
