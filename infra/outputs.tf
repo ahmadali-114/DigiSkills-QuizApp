@@ -49,3 +49,8 @@ output "container_apps_environment_id" {
   description = "Container Apps environment where the DigiQuiz web and API apps will run."
   value       = azurerm_container_app_environment.platform.id
 }
+
+output "database_initializer_job_name" {
+  description = "Manual Container Apps Job that safely initializes the private DigiQuiz database."
+  value       = azurerm_container_app_job.database_initializer.name
+}

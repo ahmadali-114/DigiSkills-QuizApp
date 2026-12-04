@@ -28,6 +28,8 @@ RUN npm install --omit=dev --no-audit --no-fund \
 # Application code
 COPY app-tier/app-server.js ./app-server.js
 COPY app-tier/db.js         ./db.js
+COPY app-tier/db-init.js    ./db-init.js
+COPY sql/digiquiz.sql       ./digiquiz.sql
 
 # The seed file is only used by the SQLite branch of db.js. In this image
 # DB_ENGINE=mysql, and MySQL is seeded by docker-compose mounting digiquiz.sql
@@ -38,7 +40,8 @@ COPY sql/digiquiz.sqlite.sql ./sql/digiquiz.sqlite.sql
 # Sanity check at BUILD time: the app tier must have a real MySQL driver.
 RUN node -e "require('mysql2/promise'); console.log('ok: mysql2 present')" \
  && node --check app-server.js \
- && node --check db.js
+ && node --check db.js \
+ && node --check db-init.js
 
 ENV NODE_ENV=production \
     PORT=4000 \

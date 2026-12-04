@@ -332,3 +332,92 @@ resource "azurerm_role_assignment" "container_app_api_key_vault_secrets_user" {
   principal_type                   = "ServicePrincipal"
   skip_service_principal_aad_check = true
 }
+
+# This manual job seeds the private MySQL schema once and creates the restricted
+# database account used by the API. It shares the API identity because that
+# identity alone is allowed to read database credentials from Key Vault.
+resource "azurerm_container_app_job" "database_initializer" {
+  name                         = "caj-${local.name_prefix}-db-init"
+  location                     = azurerm_resource_group.platform.location
+  resource_group_name          = azurerm_resource_group.platform.name
+  container_app_environment_id = azurerm_container_app_environment.platform.id
+  replica_timeout_in_seconds   = 600
+  replica_retry_limit          = 1
+  workload_profile_name        = "Consumption"
+
+  manual_trigger_config {
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.container_app_api.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.platform.login_server
+    identity = azurerm_user_assigned_identity.container_app_api.id
+  }
+
+  secret {
+    name                = "mysql-admin-password"
+    identity            = azurerm_user_assigned_identity.container_app_api.id
+    key_vault_secret_id = "${azurerm_key_vault.platform.vault_uri}secrets/mysql-admin-password"
+  }
+
+  secret {
+    name                = "mysql-app-password"
+    identity            = azurerm_user_assigned_identity.container_app_api.id
+    key_vault_secret_id = "${azurerm_key_vault.platform.vault_uri}secrets/mysql-app-password"
+  }
+
+  template {
+    container {
+      name    = "db-init"
+      # This is a one-time bootstrap job. The CI pipeline updates `main` before
+      # the job is created; long-running apps will use immutable SHA tags.
+      image   = "${azurerm_container_registry.platform.login_server}/digiquiz-app:main"
+      cpu     = 0.25
+      memory  = "0.5Gi"
+      command = ["node"]
+      args    = ["db-init.js"]
+
+      env {
+        name  = "DB_HOST"
+        value = azurerm_mysql_flexible_server.platform.fqdn
+      }
+      env {
+        name  = "DB_PORT"
+        value = "3306"
+      }
+      env {
+        name  = "DB_ADMIN_USER"
+        value = var.mysql_admin_username
+      }
+      env {
+        name        = "DB_ADMIN_PASSWORD"
+        secret_name = "mysql-admin-password"
+      }
+      env {
+        name  = "DB_SSL"
+        value = "true"
+      }
+      env {
+        name  = "APP_DB_USER"
+        value = "digiquiz_app"
+      }
+      env {
+        name        = "APP_DB_PASSWORD"
+        secret_name = "mysql-app-password"
+      }
+    }
+  }
+
+  tags = var.tags
+
+  depends_on = [
+    azurerm_role_assignment.container_app_api_acr_pull,
+    azurerm_role_assignment.container_app_api_key_vault_secrets_user,
+  ]
+}

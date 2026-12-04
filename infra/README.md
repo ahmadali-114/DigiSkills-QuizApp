@@ -22,6 +22,13 @@ internal ingress and is the only app allowed to read the MySQL/JWT secrets.
 web and API Dockerfiles and publish immutable commit-SHA tags to ACR. The
 workflow identity has only `AcrPush` on this registry; it has no access to the
 database, Key Vault, or Container Apps environment.
+
+## Private database initialization
+
+The `caj-digiquiz-dev-db-init` Container Apps Job runs manually inside the
+VNet. It seeds `sql/digiquiz.sql`, verifies the three sample quizzes, and
+creates the restricted `digiquiz_app` MySQL account. The API uses that account;
+the MySQL administrator password is never supplied to the long-running API.
 - Storage account: `digiquiztfstate3931`
 - Blob container: `tfstate`
 - State key: `digiquiz-dev.tfstate`
