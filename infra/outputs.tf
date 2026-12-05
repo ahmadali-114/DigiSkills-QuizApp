@@ -54,3 +54,13 @@ output "database_initializer_job_name" {
   description = "Manual Container Apps Job that safely initializes the private DigiQuiz database."
   value       = azurerm_container_app_job.database_initializer.name
 }
+
+output "api_internal_fqdn" {
+  description = "Private API hostname, reachable only by Container Apps in this environment."
+  value       = azurerm_container_app.api.ingress[0].fqdn
+}
+
+output "web_application_url" {
+  description = "Public HTTPS URL for the deployed DigiQuiz web tier."
+  value       = "https://${azurerm_container_app.web.ingress[0].fqdn}"
+}

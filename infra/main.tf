@@ -420,3 +420,135 @@ resource "azurerm_container_app_job" "database_initializer" {
     azurerm_role_assignment.container_app_api_key_vault_secrets_user,
   ]
 }
+
+# Private API: only this workload receives database and JWT secrets.
+resource "azurerm_container_app" "api" {
+  name                         = "digiquiz-api"
+  resource_group_name          = azurerm_resource_group.platform.name
+  container_app_environment_id = azurerm_container_app_environment.platform.id
+  revision_mode                = "Single"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.container_app_api.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.platform.login_server
+    identity = azurerm_user_assigned_identity.container_app_api.id
+  }
+
+  secret {
+    name                = "mysql-app-password"
+    identity            = azurerm_user_assigned_identity.container_app_api.id
+    key_vault_secret_id = "${azurerm_key_vault.platform.vault_uri}secrets/mysql-app-password"
+  }
+
+  secret {
+    name                = "jwt-secret"
+    identity            = azurerm_user_assigned_identity.container_app_api.id
+    key_vault_secret_id = "${azurerm_key_vault.platform.vault_uri}secrets/jwt-secret"
+  }
+
+  template {
+    min_replicas = 1
+    max_replicas = 1
+
+    container {
+      name   = "api"
+      image  = "${azurerm_container_registry.platform.login_server}/digiquiz-app:64acd8f3d2fc2f7c58ec15f4ccaf200859d6350f"
+      cpu    = 0.25
+      memory = "0.5Gi"
+
+      env { name = "NODE_ENV" value = "production" }
+      env { name = "PORT" value = "4000" }
+      env { name = "DB_ENGINE" value = "mysql" }
+      env { name = "DB_HOST" value = azurerm_mysql_flexible_server.platform.fqdn }
+      env { name = "DB_PORT" value = "3306" }
+      env { name = "DB_NAME" value = azurerm_mysql_flexible_database.digiquiz.name }
+      env { name = "DB_USER" value = "digiquiz_app" }
+      env { name = "DB_PASSWORD" secret_name = "mysql-app-password" }
+      env { name = "DB_SSL" value = "true" }
+      env { name = "JWT_SECRET" secret_name = "jwt-secret" }
+      env { name = "JWT_EXPIRES_IN" value = "2h" }
+      env { name = "DB_POOL_SIZE" value = "5" }
+    }
+  }
+
+  ingress {
+    external_enabled           = false
+    target_port                = 4000
+    transport                  = "auto"
+    allow_insecure_connections = false
+    traffic_weight {
+      latest_revision = true
+      percentage       = 100
+    }
+  }
+
+  tags = var.tags
+  lifecycle { ignore_changes = [secret] }
+
+  depends_on = [
+    azurerm_container_app_job.database_initializer,
+    azurerm_role_assignment.container_app_api_acr_pull,
+    azurerm_role_assignment.container_app_api_key_vault_secrets_user,
+  ]
+}
+
+# Public web tier: it has no Key Vault or MySQL access and forwards requests to
+# the private API by its environment-local Container Apps service name.
+resource "azurerm_container_app" "web" {
+  name                         = "digiquiz-web"
+  resource_group_name          = azurerm_resource_group.platform.name
+  container_app_environment_id = azurerm_container_app_environment.platform.id
+  revision_mode                = "Single"
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.container_app_web.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.platform.login_server
+    identity = azurerm_user_assigned_identity.container_app_web.id
+  }
+
+  template {
+    min_replicas = 1
+    max_replicas = 1
+
+    container {
+      name   = "web"
+      image  = "${azurerm_container_registry.platform.login_server}/digiquiz-web:e5770430485f6f6beb7641728af0d928cdd3d828"
+      cpu    = 0.25
+      memory = "0.5Gi"
+
+      env { name = "NODE_ENV" value = "production" }
+      env { name = "PORT" value = "8080" }
+      env { name = "APP_URL" value = "http://digiquiz-api" }
+      env { name = "PUBLIC_API_BASE" value = "" }
+      env { name = "ALLOWED_ORIGIN" value = "*" }
+      env { name = "UPSTREAM_TIMEOUT_MS" value = "8000" }
+      env { name = "SERVE_STATIC_DIR" value = "/opt/digiquiz/public" }
+    }
+  }
+
+  ingress {
+    external_enabled           = true
+    target_port                = 8080
+    transport                  = "auto"
+    allow_insecure_connections = false
+    traffic_weight {
+      latest_revision = true
+      percentage       = 100
+    }
+  }
+
+  tags = var.tags
+
+  depends_on = [
+    azurerm_container_app.api,
+    azurerm_role_assignment.container_app_web_acr_pull,
+  ]
+}
