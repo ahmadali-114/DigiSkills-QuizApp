@@ -375,9 +375,8 @@ resource "azurerm_container_app_job" "database_initializer" {
   template {
     container {
       name    = "db-init"
-      # This is a one-time bootstrap job. The CI pipeline updates `main` before
-      # the job is created; long-running apps will use immutable SHA tags.
-      image   = "${azurerm_container_registry.platform.login_server}/digiquiz-app:main"
+      # Pin to the CI-produced commit SHA so a manual re-run is reproducible.
+      image   = "${azurerm_container_registry.platform.login_server}/digiquiz-app:64acd8f3d2fc2f7c58ec15f4ccaf200859d6350f"
       cpu     = 0.25
       memory  = "0.5Gi"
       command = ["node"]
