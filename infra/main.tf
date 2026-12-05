@@ -460,30 +460,54 @@ resource "azurerm_container_app" "api" {
       cpu    = 0.25
       memory = "0.5Gi"
 
-      env { name = "NODE_ENV"
-        value = "production" }
-      env { name = "PORT"
-        value = "4000" }
-      env { name = "DB_ENGINE"
-        value = "mysql" }
-      env { name = "DB_HOST"
-        value = azurerm_mysql_flexible_server.platform.fqdn }
-      env { name = "DB_PORT"
-        value = "3306" }
-      env { name = "DB_NAME"
-        value = azurerm_mysql_flexible_database.digiquiz.name }
-      env { name = "DB_USER"
-        value = "digiquiz_app" }
-      env { name = "DB_PASSWORD"
-        secret_name = "mysql-app-password" }
-      env { name = "DB_SSL"
-        value = "true" }
-      env { name = "JWT_SECRET"
-        secret_name = "jwt-secret" }
-      env { name = "JWT_EXPIRES_IN"
-        value = "2h" }
-      env { name = "DB_POOL_SIZE"
-        value = "5" }
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "PORT"
+        value = "4000"
+      }
+      env {
+        name  = "DB_ENGINE"
+        value = "mysql"
+      }
+      env {
+        name  = "DB_HOST"
+        value = azurerm_mysql_flexible_server.platform.fqdn
+      }
+      env {
+        name  = "DB_PORT"
+        value = "3306"
+      }
+      env {
+        name  = "DB_NAME"
+        value = azurerm_mysql_flexible_database.digiquiz.name
+      }
+      env {
+        name  = "DB_USER"
+        value = "digiquiz_app"
+      }
+      env {
+        name        = "DB_PASSWORD"
+        secret_name = "mysql-app-password"
+      }
+      env {
+        name  = "DB_SSL"
+        value = "true"
+      }
+      env {
+        name        = "JWT_SECRET"
+        secret_name = "jwt-secret"
+      }
+      env {
+        name  = "JWT_EXPIRES_IN"
+        value = "2h"
+      }
+      env {
+        name  = "DB_POOL_SIZE"
+        value = "5"
+      }
     }
   }
 
@@ -536,20 +560,34 @@ resource "azurerm_container_app" "web" {
       cpu    = 0.25
       memory = "0.5Gi"
 
-      env { name = "NODE_ENV"
-        value = "production" }
-      env { name = "PORT"
-        value = "8080" }
-      env { name = "APP_URL"
-        value = "http://digiquiz-api" }
-      env { name = "PUBLIC_API_BASE"
-        value = "" }
-      env { name = "ALLOWED_ORIGIN"
-        value = "*" }
-      env { name = "UPSTREAM_TIMEOUT_MS"
-        value = "8000" }
-      env { name = "SERVE_STATIC_DIR"
-        value = "/opt/digiquiz/public" }
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "PORT"
+        value = "8080"
+      }
+      env {
+        name  = "APP_URL"
+        value = "http://digiquiz-api"
+      }
+      env {
+        name  = "PUBLIC_API_BASE"
+        value = ""
+      }
+      env {
+        name  = "ALLOWED_ORIGIN"
+        value = "*"
+      }
+      env {
+        name  = "UPSTREAM_TIMEOUT_MS"
+        value = "8000"
+      }
+      env {
+        name  = "SERVE_STATIC_DIR"
+        value = "/opt/digiquiz/public"
+      }
     }
   }
 
