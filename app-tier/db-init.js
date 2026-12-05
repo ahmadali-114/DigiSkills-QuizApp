@@ -36,14 +36,14 @@ async function main() {
     const seedSql = fs.readFileSync(path.join(__dirname, 'digiquiz.sql'), 'utf8');
     await connection.query(seedSql);
 
-    // The password is parameterised; the username is restricted above because
-    // MySQL account names cannot be supplied as bind parameters.
-    await connection.execute(`CREATE USER IF NOT EXISTS '${appUser}'@'%' IDENTIFIED BY ?`, [
-      process.env.APP_DB_PASSWORD,
-    ]);
-    await connection.execute(`ALTER USER '${appUser}'@'%' IDENTIFIED BY ?`, [
-      process.env.APP_DB_PASSWORD,
-    ]);
+    // The username is restricted above because MySQL account names cannot be
+    // supplied as bind parameters.
+    // MySQL does not support a server-side prepared-statement placeholder for
+    // IDENTIFIED BY. `format` performs mysql2 client-side escaping, so the
+    // resulting SQL literal is safe while the password remains out of logs.
+    const passwordLiteral = connection.format('?', [process.env.APP_DB_PASSWORD]);
+    await connection.query(`CREATE USER IF NOT EXISTS '${appUser}'@'%' IDENTIFIED BY ${passwordLiteral}`);
+    await connection.query(`ALTER USER '${appUser}'@'%' IDENTIFIED BY ${passwordLiteral}`);
     await connection.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON digiquiz.* TO '${appUser}'@'%'`);
     await connection.query('FLUSH PRIVILEGES');
 
